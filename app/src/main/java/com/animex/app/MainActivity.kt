@@ -109,9 +109,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun AnimeDetails(a: Anime, isSaved: Boolean, toggle: () -> Unit, close: () -> Unit) {
-    var showPlayer by remember(a.id) { mutableStateOf(false) }
+    var selectedEpisode by remember(a.id) { mutableIntStateOf(1) }
     var streamUrl by remember(a.id) { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(Ink).padding(20.dp)) {
+    var playingUrl by remember(a.id) { mutableStateOf("") }
+    var urlError by remember(a.id) { mutableStateOf(false) }
+    val episodeCount = a.episodes.coerceIn(1, 100)
+    Column(Modifier.fillMaxSize().background(Ink).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         Text("‹  BACK", Modifier.clickable { close() }, color = Accent, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(20.dp))
         Text(a.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
@@ -121,13 +124,47 @@ class MainActivity : ComponentActivity() {
         Text("Synopsis", color = Color.White, fontWeight = FontWeight.Bold)
         Text(a.description.ifBlank { "Synopsis is not available." }, color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(18.dp))
-        Text("Episodes & streaming", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Episode availability depends on the licensed provider. Animex currently shows live catalogue information; it does not scrape unofficial streaming sites.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-        OutlinedTextField(streamUrl, { streamUrl = it }, Modifier.fillMaxWidth(), label = { Text("Your authorised video URL") }, placeholder = { Text("https://…") }, singleLine = true)
-        Button(onClick = { showPlayer = streamUrl.startsWith("https://") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Play authorised video") }
-        if (showPlayer) LicensedPlayer(streamUrl)
+        Text("Episodes", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Choose an episode, then add a video URL from a source you are authorised to play.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+            columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(5),
+            modifier = Modifier.fillMaxWidth().height(((episodeCount.coerceAtMost(50) + 4) / 5 * 46).dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            userScrollEnabled = false
+        ) {
+            items(episodeCount.coerceAtMost(50)) { index ->
+                val ep = index + 1
+                Surface(
+                    modifier = Modifier.fillMaxWidth().height(40.dp).clickable { selectedEpisode = ep; playingUrl = "" },
+                    shape = RoundedCornerShape(9.dp),
+                    color = if (selectedEpisode == ep) Accent else Panel
+                ) { Box(contentAlignment = Alignment.Center) { Text(ep.toString(), color = Color.White, fontWeight = FontWeight.Bold) } }
+            }
+        }
+        Text("Episode $selectedEpisode", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+        OutlinedTextField(streamUrl, { streamUrl = it; urlError = false }, Modifier.fillMaxWidth(), label = { Text("Authorised video URL") }, placeholder = { Text("https://… (.mp4 or .m3u8)") }, singleLine = true, isError = urlError)
+        if (urlError) Text("Enter a valid HTTPS video URL.", color = Color(0xFFFF8A80), fontSize = 12.sp)
+        Button(onClick = {
+            val candidate = streamUrl.trim()
+            if (candidate.startsWith("https://") && (candidate.endsWith(".mp4", true) || candidate.contains(".m3u8", true) || candidate.contains("token=") || candidate.contains("video"))) {
+                playingUrl = candidate
+                urlError = false
+            } else {
+                urlError = true
+            }
+        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Play Episode $selectedEpisode") }
+        OutlinedButton(onClick = {
+            streamUrl = "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+            playingUrl = streamUrl
+            urlError = false
+        }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Test player (sample video)") }
+        if (playingUrl.isNotBlank()) {
+            Text(if (playingUrl.contains("BigBuckBunny")) "Player test sample — not an anime episode." else "Now playing · Episode $selectedEpisode", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            LicensedPlayer(playingUrl)
+        }
         OutlinedButton(onClick = toggle, modifier = Modifier.padding(top = 10.dp)) { Text(if (isSaved) "Remove from watchlist" else "Add to watchlist") }
-        Text("Catalogue data: AniList. Video playback requires a source you are authorised to use.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("Catalogue data: AniList. Episode video sources must be authorised; this app does not fetch or bypass unofficial streaming sites.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp, bottom = 20.dp))
     }
 }
 

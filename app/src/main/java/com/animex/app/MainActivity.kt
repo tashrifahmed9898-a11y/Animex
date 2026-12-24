@@ -49,40 +49,69 @@ private fun AnimexApp() {
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Anime?>(null) }
     var saved by remember { mutableStateOf(setOf<String>()) }
-    val filtered = catalog.filter { it.title.contains(query, true) || it.genre.contains(query, true) }
+    val filtered = catalog.filter { it.title.contains(query.trim(), true) || it.genre.contains(query.trim(), true) }
 
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("ANIM", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 Text("EX", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f))
                 Text("ANIME, YOUR WAY", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                placeholder = { Text("Search anime or genre...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Text("✕", color = Color.LightGray)
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp)
+            )
             when (tab) {
                 1 -> {
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search anime or genre") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
-                    AnimeList(filtered, saved, { selected = it }, { saved = if (it in saved) saved - it else saved + it })
+                    SectionTitle(if (query.isBlank()) "Explore anime" else "Search results")
+                    AnimeList(filtered, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
+                    if (filtered.isEmpty()) Text("No anime found. Try another title or genre.", Modifier.padding(20.dp), color = Color.LightGray)
                 }
-                2 -> AnimeList(catalog.filter { it.title in saved }, saved, { selected = it }, { saved = if (it in saved) saved - it else saved + it })
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 18.dp)) {
-                    item {
-                        Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(22.dp)) {
-                            Text("YOUR NEXT\nANIME OBSESSION", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
-                            Spacer(Modifier.height(10.dp))
-                            Text("Discover worlds beyond imagination.", color = Color.LightGray, fontSize = 13.sp)
-                            Spacer(Modifier.height(18.dp))
-                            Button(onClick = { selected = catalog.first() }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Explore featured") }
+                2 -> {
+                    SectionTitle("Your watchlist")
+                    AnimeList(catalog.filter { it.title in saved }, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
+                    if (saved.isEmpty()) Text("Your watchlist is empty. Bookmark an anime to save it here.", Modifier.padding(20.dp), color = Color.LightGray)
+                }
+                else -> {
+                    if (query.isNotBlank()) {
+                        SectionTitle("Search results")
+                        AnimeList(filtered, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
+                        if (filtered.isEmpty()) Text("No anime found. Try another title or genre.", Modifier.padding(20.dp), color = Color.LightGray)
+                    } else {
+                        LazyColumn(contentPadding = PaddingValues(bottom = 18.dp)) {
+                            item {
+                                Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(22.dp)) {
+                                    Text("YOUR NEXT\\nANIME OBSESSION", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
+                                    Spacer(Modifier.height(10.dp))
+                                    Text("Discover worlds beyond imagination.", color = Color.LightGray, fontSize = 13.sp)
+                                    Spacer(Modifier.height(18.dp))
+                                    Button(onClick = { selected = catalog.first() }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Explore featured") }
+                                }
+                                SectionTitle("Trending now")
+                            }
+                            item { AnimeRow(catalog.take(3), saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title }) }
+                            item { SectionTitle("Popular picks") }
+                            items(catalog.drop(2)) { anime -> AnimeCard(anime, anime.title in saved, { selected = anime }, { saved = if (anime.title in saved) saved - anime.title else saved + anime.title }) }
                         }
-                        SectionTitle("Trending now")
                     }
-                    item { AnimeRow(catalog.take(3), saved, { selected = it }, { saved = if (it in saved) saved - it else saved + it }) }
-                    item { SectionTitle("Popular picks") }
-                    items(catalog.drop(2)) { anime -> AnimeCard(anime, anime.title in saved, { selected = anime }, { saved = if (anime.title in saved) saved - anime.title else saved + anime.title }) }
                 }
             }
             NavigationBar(containerColor = Panel) {
-                NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                NavigationBarItem(tab == 0, { tab = 0; query = "" }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                 NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("Search") })
                 NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Watchlist") })
             }
@@ -90,7 +119,6 @@ private fun AnimexApp() {
         selected?.let { anime -> AnimeDetails(anime, anime.title in saved, { saved = if (anime.title in saved) saved - anime.title else saved + anime.title }, { selected = null }) }
     }
 }
-
 @Composable private fun SectionTitle(title: String) { Text(title, Modifier.padding(start = 18.dp, top = 22.dp, bottom = 12.dp), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
 @Composable private fun AnimeRow(list: List<Anime>, saved: Set<String>, open: (Anime) -> Unit, toggle: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list) { a -> AnimeTile(a, a.title in saved, { open(a) }, { toggle(a.title) }) } }

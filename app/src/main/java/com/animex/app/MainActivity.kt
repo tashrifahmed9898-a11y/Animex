@@ -7,14 +7,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,18 +21,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF151A27)
 private val Accent = Color(0xFF8B5CF6)
-private data class Anime(val title: String, val genre: String, val rating: String, val year: String)
-private val catalog = listOf(
-    Anime("Skybound Chronicles", "Adventure · Fantasy", "9.2", "2026"),
-    Anime("Neon Ronin", "Action · Sci-Fi", "8.9", "2025"),
-    Anime("Whispering Sakura", "Drama · Romance", "8.7", "2025"),
-    Anime("The Last Celestial", "Fantasy · Mystery", "9.0", "2026"),
-    Anime("Midnight Academy", "Supernatural · School", "8.5", "2024")
-)
+private data class Anime(val id: Int, val title: String, val genre: String, val rating: String, val year: String, val description: String, val episodes: Int, val status: String)
+
+private suspend fun fetchAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
+    val safe = search.replace("\\", "\\\\").replace("\"", "\\\"")
+    val query = """query { Page(page: 1, perPage: 30) { media(type: ANIME, search: ${if (safe.isBlank()) "null" else "\"$safe\""}, sort: POPULARITY_DESC) { id title { romaji english } genres averageScore seasonYear description episodes status } } }"""
+    val conn = (URL("https://graphql.anilist.co").openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"; connectTimeout = 12000; readTimeout = 15000; doOutput = true
+        setRequestProperty("Content-Type", "application/json")
+    }
+    try {
+        conn.outputStream.use { it.write(JSONObject().put("query", query).toString().toByteArray()) }
+        val body = conn.inputStream.bufferedReader().use { it.readText() }
+        val media = JSONObject(body).getJSONObject("data").getJSONObject("Page").getJSONArray("media")
+        (0 until media.length()).map { i ->
+            val o = media.getJSONObject(i); val t = o.getJSONObject("title")
+            val title = t.optString("english").takeIf { it.isNotBlank() } ?: t.optString("romaji", "Untitled")
+            val genres = o.optJSONArray("genres")
+            val genre = if (genres == null) "Anime" else (0 until genres.length()).joinToString(" · ") { genres.optString(it) }
+            Anime(o.optInt("id"), title, genre, if (o.isNull("averageScore")) "—" else String.format("%.1f", o.optDouble("averageScore") / 10.0), if (o.isNull("seasonYear")) "—" else o.optInt("seasonYear").toString(), o.optString("description").replace(Regex("<[^>]*>"), "").replace("&quot;", "\"").replace("&#039;", "'"), o.optInt("episodes"), o.optString("status"))
+        }
+    } finally { conn.disconnect() }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,165 +60,80 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable
-private fun AnimexApp() {
+@Composable private fun AnimexApp() {
     var tab by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Anime?>(null) }
-    var saved by remember { mutableStateOf(setOf<String>()) }
-    val filtered = catalog.filter { it.title.contains(query.trim(), true) || it.genre.contains(query.trim(), true) }
+    var saved by remember { mutableStateOf(setOf<Int>()) }
+    var catalogue by remember { mutableStateOf(emptyList<Anime>()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf(false) }
 
+    LaunchedEffect(query) {
+        loading = true; error = false
+        try { catalogue = fetchAnime(query.trim()) } catch (_: Exception) { error = true }
+        loading = false
+    }
+    val visible = if (tab == 2) catalogue.filter { it.id in saved } else catalogue
     Surface(Modifier.fillMaxSize(), color = Ink) {
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("ANIM", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 Text("EX", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
-                Spacer(Modifier.weight(1f))
-                Text("ANIME, YOUR WAY", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 1.5.sp)
+                Spacer(Modifier.weight(1f)); Text("ANIME, YOUR WAY", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 1.5.sp)
             }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("Search anime or genre...") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Text("✕", color = Color.LightGray)
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp)
-            )
-            when (tab) {
-                1 -> {
-                    SectionTitle(if (query.isBlank()) "Explore anime" else "Search results")
-                    AnimeList(filtered, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
-                    if (filtered.isEmpty()) Text("No anime found. Try another title or genre.", Modifier.padding(20.dp), color = Color.LightGray)
-                }
-                2 -> {
-                    SectionTitle("Your watchlist")
-                    AnimeList(catalog.filter { it.title in saved }, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
-                    if (saved.isEmpty()) Text("Your watchlist is empty. Bookmark an anime to save it here.", Modifier.padding(20.dp), color = Color.LightGray)
-                }
-                else -> {
-                    if (query.isNotBlank()) {
-                        SectionTitle("Search results")
-                        AnimeList(filtered, saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title })
-                        if (filtered.isEmpty()) Text("No anime found. Try another title or genre.", Modifier.padding(20.dp), color = Color.LightGray)
-                    } else {
-                        LazyColumn(contentPadding = PaddingValues(bottom = 18.dp)) {
-                            item {
-                                Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth().background(Panel, RoundedCornerShape(24.dp)).padding(22.dp)) {
-                                    Text("YOUR NEXT\\nANIME OBSESSION", color = Color.White, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.ExtraBold)
-                                    Spacer(Modifier.height(10.dp))
-                                    Text("Discover worlds beyond imagination.", color = Color.LightGray, fontSize = 13.sp)
-                                    Spacer(Modifier.height(18.dp))
-                                    Button(onClick = { selected = catalog.first() }, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Explore featured") }
-                                }
-                                SectionTitle("Trending now")
-                            }
-                            item { AnimeRow(catalog.take(3), saved, { selected = it }, { title -> saved = if (title in saved) saved - title else saved + title }) }
-                            item { SectionTitle("Popular picks") }
-                            items(catalog.drop(2)) { anime -> AnimeCard(anime, anime.title in saved, { selected = anime }, { saved = if (anime.title in saved) saved - anime.title else saved + anime.title }) }
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), placeholder = { Text("Search anime worldwide...") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
+            Text(if (tab == 2) "Your watchlist" else if (query.isBlank()) "Discover anime" else "Search results", Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            when {
+                loading -> Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent); }
+                error -> Column(Modifier.weight(1f).padding(22.dp), verticalArrangement = Arrangement.Center) { Text("Could not load anime right now.", color = Color.White); Text("Check your internet and try again.", color = Color.LightGray); Button(onClick = { query = query + " " }) { Text("Retry") } }
+                visible.isEmpty() -> Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(if (tab == 2) "Your watchlist is empty." else "No anime found.", color = Color.LightGray) }
+                else -> LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(visible, key = { it.id }) { a ->
+                        Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { selected = a }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(62.dp, 78.dp).background(Color(0xFF27223B), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text(a.title.take(1), color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(a.title, color = Color.White, fontWeight = FontWeight.Bold); Text(a.genre, color = Color.LightGray, fontSize = 11.sp); Text("★ ${a.rating}  ·  ${a.year}", color = Accent, fontSize = 12.sp) }
+                            IconButton(onClick = { saved = if (a.id in saved) saved - a.id else saved + a.id }) { Icon(Icons.Default.Bookmark, null, tint = if (a.id in saved) Accent else Color.Gray) }
                         }
                     }
                 }
             }
             NavigationBar(containerColor = Panel) {
-                NavigationBarItem(tab == 0, { tab = 0; query = "" }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                NavigationBarItem(tab == 0, { tab = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Discover") })
                 NavigationBarItem(tab == 1, { tab = 1 }, icon = { Icon(Icons.Default.Search, null) }, label = { Text("Search") })
                 NavigationBarItem(tab == 2, { tab = 2 }, icon = { Icon(Icons.Default.Bookmark, null) }, label = { Text("Watchlist") })
             }
         }
-        selected?.let { anime -> AnimeDetails(anime, anime.title in saved, { saved = if (anime.title in saved) saved - anime.title else saved + anime.title }, { selected = null }) }
-    }
-}
-@Composable private fun SectionTitle(title: String) { Text(title, Modifier.padding(start = 18.dp, top = 22.dp, bottom = 12.dp), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-@Composable private fun AnimeRow(list: List<Anime>, saved: Set<String>, open: (Anime) -> Unit, toggle: (String) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(list) { a -> AnimeTile(a, a.title in saved, { open(a) }, { toggle(a.title) }) } }
-}
-@Composable private fun AnimeList(list: List<Anime>, saved: Set<String>, open: (Anime) -> Unit, toggle: (String) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { items(list) { a -> AnimeCard(a, a.title in saved, { open(a) }, { toggle(a.title) }) } }
-}
-@Composable private fun AnimeTile(a: Anime, isSaved: Boolean, open: () -> Unit, toggle: () -> Unit) {
-    Column(Modifier.width(150.dp).clickable { open() }) {
-        Box(Modifier.fillMaxWidth().height(180.dp).background(Color(0xFF27223B), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-            Text(a.title.take(1), color = Accent, fontSize = 58.sp, fontWeight = FontWeight.Black)
-            Text("★ ${a.rating}", Modifier.align(Alignment.BottomStart).padding(10.dp), color = Color.White, fontWeight = FontWeight.Bold)
-        }
-        Text(a.title, Modifier.padding(top = 8.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(a.genre, color = Color.Gray, fontSize = 11.sp)
-    }
-}
-@Composable private fun AnimeCard(a: Anime, isSaved: Boolean, open: () -> Unit, toggle: () -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(16.dp)).clickable { open() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(64.dp, 78.dp).background(Color(0xFF27223B), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) { Text(a.title.take(1), color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold) }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(a.title, color = Color.White, fontWeight = FontWeight.Bold); Text(a.genre, color = Color.LightGray, fontSize = 12.sp); Text("★ ${a.rating}  ·  ${a.year}", color = Accent, fontSize = 12.sp) }
-        IconButton(onClick = toggle) { Icon(Icons.Default.Bookmark, null, tint = if (isSaved) Accent else Color.Gray) }
-    }
-}
-@Composable private fun AnimeDetails(a: Anime, isSaved: Boolean, toggle: () -> Unit, close: () -> Unit) {
-    var streamUrl by remember(a.title) { mutableStateOf("") }
-    var playingUrl by remember(a.title) { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().background(Ink).padding(22.dp)) {
-        Text("‹  BACK", Modifier.clickable { close() }, color = Accent, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(26.dp))
-        Box(Modifier.fillMaxWidth().height(190.dp).background(Panel, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-            Text(a.title.take(1), color = Accent, fontSize = 76.sp, fontWeight = FontWeight.Black)
-        }
-        Spacer(Modifier.height(18.dp))
-        Text(a.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-        Text("${a.genre}  ·  ${a.year}  ·  ★ ${a.rating}", color = Accent)
-        Spacer(Modifier.height(12.dp))
-        Text("Paste a direct video URL that you own or are authorised to stream.", color = Color.LightGray, fontSize = 13.sp)
-        OutlinedTextField(
-            value = streamUrl,
-            onValueChange = { streamUrl = it },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            label = { Text("Licensed video URL") },
-            placeholder = { Text("https://…") },
-            singleLine = true
-        )
-        Button(
-            onClick = { if (streamUrl.trim().startsWith("https://")) playingUrl = streamUrl.trim() },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Accent)
-        ) { Text("Play stream") }
-        playingUrl?.let { url ->
-            Spacer(Modifier.height(14.dp))
-            LicensedPlayer(url)
-        }
-        OutlinedButton(onClick = toggle, modifier = Modifier.padding(top = 12.dp)) {
-            Text(if (isSaved) "Remove from watchlist" else "Add to watchlist")
-        }
-        Text("Only stream videos you have permission to use. Animex does not provide anime licences or video links.", Modifier.padding(top = 12.dp), color = Color.Gray, fontSize = 11.sp)
+        selected?.let { a -> AnimeDetails(a, a.id in saved, { saved = if (a.id in saved) saved - a.id else saved + a.id }, { selected = null }) }
     }
 }
 
-@Composable
-private fun LicensedPlayer(url: String) {
+@Composable private fun AnimeDetails(a: Anime, isSaved: Boolean, toggle: () -> Unit, close: () -> Unit) {
+    var showPlayer by remember(a.id) { mutableStateOf(false) }
+    var streamUrl by remember(a.id) { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().background(Ink).padding(20.dp)) {
+        Text("‹  BACK", Modifier.clickable { close() }, color = Accent, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(20.dp))
+        Text(a.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Text("${a.genre}  ·  ${a.year}  ·  ★ ${a.rating}", color = Accent)
+        Text("${if (a.episodes > 0) "${a.episodes} episodes" else "Episode count unknown"}  ·  ${a.status}", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("Synopsis", color = Color.White, fontWeight = FontWeight.Bold)
+        Text(a.description.ifBlank { "Synopsis is not available." }, color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(18.dp))
+        Text("Episodes & streaming", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Episode availability depends on the licensed provider. Animex currently shows live catalogue information; it does not scrape unofficial streaming sites.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+        OutlinedTextField(streamUrl, { streamUrl = it }, Modifier.fillMaxWidth(), label = { Text("Your authorised video URL") }, placeholder = { Text("https://…") }, singleLine = true)
+        Button(onClick = { showPlayer = streamUrl.startsWith("https://") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Play authorised video") }
+        if (showPlayer) LicensedPlayer(streamUrl)
+        OutlinedButton(onClick = toggle, modifier = Modifier.padding(top = 10.dp)) { Text(if (isSaved) "Remove from watchlist" else "Add to watchlist") }
+        Text("Catalogue data: AniList. Video playback requires a source you are authorised to use.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable private fun LicensedPlayer(url: String) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val player = remember(url) {
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(player) {
-        onDispose { player.release() }
-    }
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { viewContext ->
-            androidx.media3.ui.PlayerView(viewContext).apply {
-                this.player = player
-                useController = true
-            }
-        },
-        update = { it.player = player },
-        modifier = Modifier.fillMaxWidth().height(220.dp)
-    )
+    val player = remember(url) { androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply { setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
+    DisposableEffect(player) { onDispose { player.release() } }
+    androidx.compose.ui.viewinterop.AndroidView(factory = { c -> androidx.media3.ui.PlayerView(c).apply { this.player = player; useController = true } }, update = { it.player = player }, modifier = Modifier.fillMaxWidth().height(220.dp))
 }

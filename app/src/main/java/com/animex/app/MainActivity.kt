@@ -123,6 +123,8 @@ class MainActivity : ComponentActivity() {
     var streamUrl by remember(a.id) { mutableStateOf("") }
     var playingUrl by remember(a.id) { mutableStateOf("") }
     var urlError by remember(a.id) { mutableStateOf(false) }
+    var embedUrl by remember(a.id) { mutableStateOf("") }
+    var embeddedUrl by remember(a.id) { mutableStateOf("") }
     val episodeCount = a.episodes.coerceIn(1, 100)
     Column(Modifier.fillMaxSize().background(Ink).verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(20.dp)) {
         Text("‹  BACK", Modifier.clickable { close() }, color = Accent, fontWeight = FontWeight.Bold)
@@ -179,6 +181,26 @@ class MainActivity : ComponentActivity() {
                 playingUrl = streamUrl
                 urlError = false
             }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Test player (sample video)") }
+            Spacer(Modifier.height(18.dp))
+            Text("EXTERNAL STREAMING SOURCE", color = Accent, fontWeight = FontWeight.Bold)
+            Text("Paste an official embed/player URL from a provider that permits embedding.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 6.dp))
+            OutlinedTextField(embedUrl, { embedUrl = it }, Modifier.fillMaxWidth(), label = { Text("Official embed URL") }, placeholder = { Text("https://provider.example/embed/...") }, singleLine = true)
+            Button(onClick = {
+                val candidate = embedUrl.trim()
+                if (candidate.startsWith("https://")) {
+                    embeddedUrl = candidate
+                    playingUrl = ""
+                    urlError = false
+                } else {
+                    urlError = true
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Open external player inside Animex") }
+            if (urlError) Text("Use a valid HTTPS URL.", color = Color(0xFFFF8A80), fontSize = 12.sp)
+        }
+        if (embeddedUrl.isNotBlank()) {
+            Text("External provider player · Episode $selectedEpisode", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+            OutlinedButton(onClick = { embeddedUrl = "" }, modifier = Modifier.fillMaxWidth()) { Text("Close external player") }
+            EmbeddedSourcePlayer(embeddedUrl)
         }
         if (playingUrl.isNotBlank()) {
             Text(if (playingUrl.contains("BigBuckBunny")) "Player test sample — not an anime episode." else "Now playing · Episode $selectedEpisode", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
@@ -194,4 +216,28 @@ class MainActivity : ComponentActivity() {
     val player = remember(url) { androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply { setMediaItem(androidx.media3.common.MediaItem.fromUri(url)); prepare(); playWhenReady = true } }
     DisposableEffect(player) { onDispose { player.release() } }
     androidx.compose.ui.viewinterop.AndroidView(factory = { c -> androidx.media3.ui.PlayerView(c).apply { this.player = player; useController = true } }, update = { it.player = player }, modifier = Modifier.fillMaxWidth().height(220.dp))
+}
+
+
+@Composable private fun EmbeddedSourcePlayer(url: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val webView = remember(url) {
+        android.webkit.WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.javaScriptCanOpenWindowsAutomatically = false
+            settings.setSupportMultipleWindows(false)
+            webViewClient = android.webkit.WebViewClient()
+            webChromeClient = android.webkit.WebChromeClient()
+            loadUrl(url)
+        }
+    }
+    DisposableEffect(webView) {
+        onDispose { webView.stopLoading(); webView.destroy() }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { webView },
+        modifier = Modifier.fillMaxWidth().height(260.dp)
+    )
 }

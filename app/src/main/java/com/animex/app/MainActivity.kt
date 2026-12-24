@@ -32,6 +32,7 @@ private val Ink = Color(0xFF090B12)
 private val Panel = Color(0xFF151A27)
 private val Accent = Color(0xFF8B5CF6)
 private data class Anime(val id: Int, val title: String, val genre: String, val rating: String, val year: String, val description: String, val episodes: Int, val status: String)
+private val MorevnaTest = Anime(-3, "Morevna — Episode 3", "Open-source sci-fi anime", "—", "2018", "A futuristic anime based on a traditional Russian fairy tale. This is a free licensed playback test episode.", 1, "Complete")
 
 private suspend fun fetchAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
     val safe = search.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -82,6 +83,14 @@ class MainActivity : ComponentActivity() {
                 Text("ANIM", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 Text("EX", color = Accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.weight(1f)); Text("ANIME, YOUR WAY", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 1.5.sp)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).background(Panel, RoundedCornerShape(14.dp)).clickable { selected = MorevnaTest }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("FREE LICENSED ANIME TEST", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text("Morevna — Episode 3", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Open-source anime · Play inside Animex", color = Color.LightGray, fontSize = 11.sp)
+                }
+                Text("PLAY  ›", color = Accent, fontWeight = FontWeight.Bold)
             }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), placeholder = { Text("Search anime worldwide...") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
             Text(if (tab == 2) "Your watchlist" else if (query.isBlank()) "Discover anime" else "Search results", Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -144,22 +153,33 @@ class MainActivity : ComponentActivity() {
             }
         }
         Text("Episode $selectedEpisode", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        OutlinedTextField(streamUrl, { streamUrl = it; urlError = false }, Modifier.fillMaxWidth(), label = { Text("Authorised video URL") }, placeholder = { Text("https://… (.mp4 or .m3u8)") }, singleLine = true, isError = urlError)
-        if (urlError) Text("Enter a valid HTTPS video URL.", color = Color(0xFFFF8A80), fontSize = 12.sp)
-        Button(onClick = {
-            val candidate = streamUrl.trim()
-            if (candidate.startsWith("https://") && (candidate.endsWith(".mp4", true) || candidate.contains(".m3u8", true) || candidate.contains("token=") || candidate.contains("video"))) {
-                playingUrl = candidate
+        if (a.id == -3) {
+            Button(onClick = {
+                playingUrl = "https://archive.org/download/morevna-ep3/morevna-3.0.2-en.mp4"
                 urlError = false
-            } else {
-                urlError = true
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+                Text("Play Morevna Episode 3")
             }
-        }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Play Episode $selectedEpisode") }
-        OutlinedButton(onClick = {
-            streamUrl = "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
-            playingUrl = streamUrl
-            urlError = false
-        }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Test player (sample video)") }
+            Text("Credit: Morevna Project — Episode 3. Source: morevnaproject.org/anime/episode-3-new/ — License: Creative Commons Attribution-ShareAlike 4.0.", color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            Text("License details: creativecommons.org/licenses/by-sa/4.0/", color = Accent, fontSize = 11.sp)
+        } else {
+            OutlinedTextField(streamUrl, { streamUrl = it; urlError = false }, Modifier.fillMaxWidth(), label = { Text("Authorised video URL") }, placeholder = { Text("https://… (.mp4 or .m3u8)") }, singleLine = true, isError = urlError)
+            if (urlError) Text("Enter a valid HTTPS video URL.", color = Color(0xFFFF8A80), fontSize = 12.sp)
+            Button(onClick = {
+                val candidate = streamUrl.trim()
+                if (candidate.startsWith("https://") && (candidate.endsWith(".mp4", true) || candidate.contains(".m3u8", true) || candidate.contains("token=") || candidate.contains("video"))) {
+                    playingUrl = candidate
+                    urlError = false
+                } else {
+                    urlError = true
+                }
+            }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Play Episode $selectedEpisode") }
+            OutlinedButton(onClick = {
+                streamUrl = "https://storage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                playingUrl = streamUrl
+                urlError = false
+            }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) { Text("Test player (sample video)") }
+        }
         if (playingUrl.isNotBlank()) {
             Text(if (playingUrl.contains("BigBuckBunny")) "Player test sample — not an anime episode." else "Now playing · Episode $selectedEpisode", color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
             LicensedPlayer(playingUrl)

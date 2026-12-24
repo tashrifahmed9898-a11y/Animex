@@ -160,8 +160,7 @@ class MainActivity : ComponentActivity() {
         if (a.id == -4) {
             Text("OFFICIAL STREAMING STATUS", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             Text("No authorised in-app episode embed for Bangladesh has been confirmed. The official provider page may show regional availability or require an account.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
-            Button(onClick = { embeddedUrl = "https://www.crunchyroll.com/series/GR751KNZY/attack-on-titan"; playingUrl = ""; urlError = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Open official Crunchyroll page") }
-            Text("Animex will only play AOT episodes when a provider-authorised playable embed is available. Catalogue details are separate from video rights.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            Text("This is a catalogue-only entry. Animex does not provide an episode stream for this title.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
         } else if (a.id == -3) {
             Button(onClick = {
                 embeddedUrl = "https://invisiblenetwork.tv/embed/watch/archive/commons/72690617"

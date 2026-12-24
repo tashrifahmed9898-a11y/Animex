@@ -116,14 +116,64 @@ private fun AnimexApp() {
     }
 }
 @Composable private fun AnimeDetails(a: Anime, isSaved: Boolean, toggle: () -> Unit, close: () -> Unit) {
+    var streamUrl by remember(a.title) { mutableStateOf("") }
+    var playingUrl by remember(a.title) { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(Ink).padding(22.dp)) {
         Text("‹  BACK", Modifier.clickable { close() }, color = Accent, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(38.dp))
-        Box(Modifier.fillMaxWidth().height(230.dp).background(Panel, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) { Text(a.title.take(1), color = Accent, fontSize = 90.sp, fontWeight = FontWeight.Black) }
-        Spacer(Modifier.height(22.dp)); Text(a.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(26.dp))
+        Box(Modifier.fillMaxWidth().height(190.dp).background(Panel, RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
+            Text(a.title.take(1), color = Accent, fontSize = 76.sp, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(a.title, color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
         Text("${a.genre}  ·  ${a.year}  ·  ★ ${a.rating}", color = Accent)
-        Spacer(Modifier.height(16.dp)); Text("Discover the story, characters and world of ${a.title}.", color = Color.LightGray)
-        Spacer(Modifier.height(24.dp)); Button(onClick = toggle, colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text(if (isSaved) "Remove from watchlist" else "Add to watchlist") }
-        Text("Streaming will be connected only to licensed sources.", Modifier.padding(top = 18.dp), color = Color.Gray, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        Text("Paste a direct video URL that you own or are authorised to stream.", color = Color.LightGray, fontSize = 13.sp)
+        OutlinedTextField(
+            value = streamUrl,
+            onValueChange = { streamUrl = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            label = { Text("Licensed video URL") },
+            placeholder = { Text("https://…") },
+            singleLine = true
+        )
+        Button(
+            onClick = { if (streamUrl.trim().startsWith("https://")) playingUrl = streamUrl.trim() },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent)
+        ) { Text("Play stream") }
+        playingUrl?.let { url ->
+            Spacer(Modifier.height(14.dp))
+            LicensedPlayer(url)
+        }
+        OutlinedButton(onClick = toggle, modifier = Modifier.padding(top = 12.dp)) {
+            Text(if (isSaved) "Remove from watchlist" else "Add to watchlist")
+        }
+        Text("Only stream videos you have permission to use. Animex does not provide anime licences or video links.", Modifier.padding(top = 12.dp), color = Color.Gray, fontSize = 11.sp)
     }
+}
+
+@Composable
+private fun LicensedPlayer(url: String) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val player = remember(url) {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            prepare()
+            playWhenReady = true
+        }
+    }
+    DisposableEffect(player) {
+        onDispose { player.release() }
+    }
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { viewContext ->
+            androidx.media3.ui.PlayerView(viewContext).apply {
+                this.player = player
+                useController = true
+            }
+        },
+        update = { it.player = player },
+        modifier = Modifier.fillMaxWidth().height(220.dp)
+    )
 }

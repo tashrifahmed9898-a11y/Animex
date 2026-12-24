@@ -33,6 +33,7 @@ private val Panel = Color(0xFF151A27)
 private val Accent = Color(0xFF8B5CF6)
 private data class Anime(val id: Int, val title: String, val genre: String, val rating: String, val year: String, val description: String, val episodes: Int, val status: String)
 private val MorevnaTest = Anime(-3, "Morevna — Episode 3", "Open-source sci-fi anime", "—", "2018", "A futuristic anime based on a traditional Russian fairy tale. This is a free licensed playback test episode.", 1, "Complete")
+private val AttackOnTitan = Anime(-4, "Attack on Titan", "Action · Drama · Fantasy", "9.1", "2013", "Humanity fights for survival behind enormous walls. AniList provides catalogue information; video playback requires an authorised streaming provider.", 25, "Complete")
 
 private suspend fun fetchAnime(search: String): List<Anime> = withContext(Dispatchers.IO) {
     val safe = search.replace("\\", "\\\\").replace("\"", "\\\"")
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Text("PLAY  ›", color = Accent, fontWeight = FontWeight.Bold)
             }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).background(Panel, RoundedCornerShape(14.dp)).clickable { selected = AttackOnTitan }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("FEATURED ANIME", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold); Text("Attack on Titan", color = Color.White, fontWeight = FontWeight.Bold); Text("Open title page · Official source status", color = Color.LightGray, fontSize = 11.sp) }; Text("VIEW  ›", color = Accent, fontWeight = FontWeight.Bold) }
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), placeholder = { Text("Search anime worldwide...") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true, shape = RoundedCornerShape(16.dp))
             Text(if (tab == 2) "Your watchlist" else if (query.isBlank()) "Discover anime" else "Search results", Modifier.padding(start = 18.dp, top = 18.dp, bottom = 8.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             when {
@@ -155,7 +157,12 @@ class MainActivity : ComponentActivity() {
             }
         }
         Text("Episode $selectedEpisode", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
-        if (a.id == -3) {
+        if (a.id == -4) {
+            Text("OFFICIAL STREAMING STATUS", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            Text("No authorised in-app episode embed for Bangladesh has been confirmed. The official provider page may show regional availability or require an account.", color = Color.LightGray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 8.dp))
+            Button(onClick = { embeddedUrl = "https://www.crunchyroll.com/series/GR751KNZY/attack-on-titan"; playingUrl = ""; urlError = false }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Open official Crunchyroll page") }
+            Text("Animex will only play AOT episodes when a provider-authorised playable embed is available. Catalogue details are separate from video rights.", color = Color.Gray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+        } else if (a.id == -3) {
             Button(onClick = {
                 embeddedUrl = "https://invisiblenetwork.tv/embed/watch/archive/commons/72690617"
                 playingUrl = ""

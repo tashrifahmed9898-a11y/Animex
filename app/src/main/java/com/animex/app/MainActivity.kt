@@ -157,13 +157,14 @@ class MainActivity : ComponentActivity() {
         Text("Episode $selectedEpisode", color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
         if (a.id == -3) {
             Button(onClick = {
-                playingUrl = "https://archive.org/download/morevna-ep3/morevna-3.0.2-en.mp4"
+                embeddedUrl = "https://invisiblenetwork.tv/embed/watch/archive/commons/72690617"
+                playingUrl = ""
                 urlError = false
             }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-                Text("Play Morevna Episode 3")
+                Text("Play official licensed embed")
             }
-            Text("Credit: Morevna Project — Episode 3. Source: morevnaproject.org/anime/episode-3-new/ — License: Creative Commons Attribution-ShareAlike 4.0.", color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
-            Text("License details: creativecommons.org/licenses/by-sa/4.0/", color = Accent, fontSize = 11.sp)
+            Text("Credit: Morevna Project — Episode 3. Official embed hosted by Invisible Network. Work license: Creative Commons Attribution-ShareAlike 4.0.", color = Color.LightGray, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
+            Text("Project and license details: morevnaproject.org/anime/episode-3-new/", color = Accent, fontSize = 11.sp)
         } else {
             OutlinedTextField(streamUrl, { streamUrl = it; urlError = false }, Modifier.fillMaxWidth(), label = { Text("Authorised video URL") }, placeholder = { Text("https://… (.mp4 or .m3u8)") }, singleLine = true, isError = urlError)
             if (urlError) Text("Enter a valid HTTPS video URL.", color = Color(0xFFFF8A80), fontSize = 12.sp)
